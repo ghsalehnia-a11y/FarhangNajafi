@@ -1,0 +1,115 @@
+CREATE TABLE dictionary_entries (
+    id TEXT NOT NULL PRIMARY KEY,
+    arabic_vocalized TEXT NOT NULL,
+    arabic_plain TEXT NOT NULL,
+    persian_translation TEXT NOT NULL,
+    finglish_word TEXT NOT NULL,
+    example_vocalized TEXT NOT NULL,
+    example_finglish TEXT NOT NULL,
+    example_persian TEXT NOT NULL,
+    category TEXT NOT NULL,
+    phonetic_note TEXT
+);
+
+CREATE TABLE card_progress (
+    entry_id TEXT NOT NULL PRIMARY KEY,
+    status TEXT NOT NULL,
+    interval_days INTEGER NOT NULL,
+    ease_percent INTEGER NOT NULL DEFAULT 250,
+    due_date TEXT NOT NULL,
+    due_timestamp_ms INTEGER NOT NULL DEFAULT 0,
+    learning_step_index INTEGER NOT NULL DEFAULT 0,
+    repetitions INTEGER NOT NULL,
+    lapses INTEGER NOT NULL,
+    last_rating TEXT,
+    introduced_date TEXT NOT NULL,
+    FOREIGN KEY (entry_id) REFERENCES dictionary_entries(id) ON DELETE CASCADE
+);
+
+CREATE TABLE daily_activity (
+    date TEXT NOT NULL PRIMARY KEY,
+    reviews_count INTEGER NOT NULL DEFAULT 0,
+    new_introduced_count INTEGER NOT NULL DEFAULT 0,
+    again_count INTEGER NOT NULL DEFAULT 0,
+    hard_count INTEGER NOT NULL DEFAULT 0,
+    good_count INTEGER NOT NULL DEFAULT 0,
+    easy_count INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE scheduler_settings (
+    id INTEGER NOT NULL PRIMARY KEY,
+    new_cards_per_day INTEGER NOT NULL DEFAULT 20,
+    interval_modifier REAL NOT NULL DEFAULT 1.0,
+    hard_multiplier REAL NOT NULL DEFAULT 1.2,
+    easy_bonus REAL NOT NULL DEFAULT 1.3
+);
+
+countEntries:
+SELECT COUNT(*) FROM dictionary_entries;
+
+insertEntry:
+INSERT OR REPLACE INTO dictionary_entries(
+    id, arabic_vocalized, arabic_plain, persian_translation,
+    finglish_word, example_vocalized, example_finglish, example_persian,
+    category, phonetic_note
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectAllEntriesAlphabetical:
+SELECT * FROM dictionary_entries ORDER BY arabic_plain ASC;
+
+searchEntries:
+SELECT * FROM dictionary_entries
+WHERE arabic_vocalized LIKE '%' || :query || '%'
+   OR arabic_plain LIKE '%' || :query || '%'
+   OR persian_translation LIKE '%' || :query || '%'
+   OR finglish_word LIKE '%' || :query || '%'
+ORDER BY arabic_plain ASC;
+
+selectDueReviewCards:
+SELECT d.* FROM dictionary_entries d
+INNER JOIN card_progress p ON d.id = p.entry_id
+WHERE (p.status = 'review' OR p.status = 'learned') AND p.due_date <= :today
+ORDER BY p.due_date ASC;
+
+selectLearningAndRelearningCards:
+SELECT d.* FROM dictionary_entries d
+INNER JOIN card_progress p ON d.id = p.entry_id
+WHERE p.status = 'learning' OR p.status = 'relearning'
+ORDER BY p.due_timestamp_ms ASC;
+
+selectNewCards:
+SELECT d.* FROM dictionary_entries d
+LEFT JOIN card_progress p ON d.id = p.entry_id
+WHERE p.entry_id IS NULL OR p.status = 'new'
+LIMIT :limit;
+
+selectProgressById:
+SELECT * FROM card_progress WHERE entry_id = ?;
+
+upsertProgress:
+INSERT OR REPLACE INTO card_progress(
+    entry_id, status, interval_days, ease_percent, due_date,
+    due_timestamp_ms, learning_step_index, repetitions, lapses, last_rating, introduced_date
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectAllProgress:
+SELECT * FROM card_progress;
+
+selectDailyActivityByDate:
+SELECT * FROM daily_activity WHERE date = ?;
+
+upsertDailyActivity:
+INSERT OR REPLACE INTO daily_activity(
+    date, reviews_count, new_introduced_count, again_count, hard_count, good_count, easy_count
+) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+selectAllDailyActivity:
+SELECT * FROM daily_activity ORDER BY date DESC LIMIT 30;
+
+selectSchedulerSettings:
+SELECT * FROM scheduler_settings WHERE id = 1;
+
+upsertSchedulerSettings:
+INSERT OR REPLACE INTO scheduler_settings(
+    id, new_cards_per_day, interval_modifier, hard_multiplier, easy_bonus
+) VALUES (1, ?, ?, ?, ?);
